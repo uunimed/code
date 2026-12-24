@@ -1,1 +1,971 @@
+<!DOCTYPE html>
+<html lang="ka" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HTML Live Studio</title>
 
+  <!-- Google Fonts: Michroma, Rajdhani, Noto Sans Georgian, JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Michroma&family=Noto+Sans+Georgian:wght@400;500;600;700&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            brand: ['Michroma', 'Rajdhani', 'sans-serif'],
+            tech: ['Rajdhani', 'sans-serif'],
+            sans: ['"Noto Sans Georgian"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            ide: {
+              bg: '#0d1117',
+              surface: '#161b22',
+              elevated: '#1c2128',
+              border: '#30363d',
+              subtle: '#21262d',
+              accent: '#22d3ee',
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: #0d1117;
+      color: #e6edf3;
+      font-family: 'Noto Sans Georgian', sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Non-selectable UI Chrome */
+    .ui-noselect {
+      user-select: none;
+      -webkit-user-select: none;
+      -moz-user-select: none;
+      -ms-user-select: none;
+    }
+
+    .selectable-text {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    /* Custom Slim Dark Scrollbars */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0d1117;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #30363d;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #484f58;
+    }
+
+    /* Synchronized Code Editor & Line Numbers */
+    .code-font {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13.5px;
+      line-height: 1.65;
+      tab-size: 2;
+    }
+
+    #lineNumbers {
+      overflow: hidden;
+      text-align: right;
+      white-space: pre;
+    }
+
+    #codeInput {
+      outline: none;
+      resize: none;
+      white-space: pre;
+      overflow-wrap: normal;
+      overflow: auto;
+      caret-color: #22d3ee;
+    }
+
+    #codeInput::placeholder {
+      color: #6e7681;
+      font-family: 'Noto Sans Georgian', sans-serif;
+      font-size: 13.5px;
+    }
+
+    /* Draggable Vertical Split Resizer */
+    .resizer-handle {
+      width: 6px;
+      cursor: col-resize;
+      background-color: #161b22;
+      border-left: 1px solid #21262d;
+      border-right: 1px solid #21262d;
+      position: relative;
+      flex-shrink: 0;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+      z-index: 20;
+    }
+    .resizer-handle:hover,
+    .resizer-handle.active {
+      background-color: rgba(34, 211, 238, 0.25);
+      border-color: #22d3ee;
+    }
+    .resizer-handle::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 2px;
+      height: 36px;
+      border-radius: 9999px;
+      background: #484f58;
+      transition: background-color 0.15s ease;
+    }
+    .resizer-handle:hover::after,
+    .resizer-handle.active::after {
+      background: #22d3ee;
+    }
+
+    /* Dark Subtle Dot Grid for Tablet/Mobile Preview Framing */
+    .preview-grid-bg {
+      background-color: #0d1117;
+      background-image: radial-gradient(#30363d 1px, transparent 1px);
+      background-size: 18px 18px;
+    }
+
+    /* Subtle Pulse for Live Indicator */
+    @keyframes livePulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    .live-dot {
+      animation: livePulse 2s ease-in-out infinite;
+    }
+
+    /* Spinner Animation */
+    @keyframes spinSlow {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .spin-anim {
+      animation: spinSlow 0.8s linear infinite;
+    }
+
+    /* Toast Animations */
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes toastOut {
+      from { opacity: 1; transform: translateY(0); }
+      to { opacity: 0; transform: translateY(6px); }
+    }
+    .toast-in {
+      animation: toastIn 0.18s ease forwards;
+    }
+    .toast-out {
+      animation: toastOut 0.18s ease forwards;
+    }
+  </style>
+</head>
+<body class="flex flex-col w-screen h-screen overflow-hidden bg-[#0d1117] text-[#e6edf3]">
+
+  <!-- =========================================================
+       TOP HEADER TOOLBAR (Non-selectable UI Chrome)
+  ========================================================== -->
+  <header id="topHeader" class="ui-noselect h-12 min-h-[48px] w-full bg-[#161b22] border-b border-[#30363d] px-3 sm:px-4 flex items-center justify-between gap-2 shrink-0 z-30">
+    
+    <!-- Left: Brand SVG + Title + HTML5 Badge -->
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-cyan-500/20 to-blue-600/20 border border-cyan-500/40 text-cyan-400 flex items-center justify-center shrink-0 shadow-sm">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="16 18 22 12 16 6"></polyline>
+          <polyline points="8 6 2 12 8 18"></polyline>
+        </svg>
+      </div>
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="font-brand text-[11px] sm:text-xs tracking-wider text-slate-100 truncate">HTML LIVE STUDIO</span>
+        <span class="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-tech font-bold tracking-wider uppercase bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">HTML5</span>
+      </div>
+    </div>
+
+    <!-- Center: Responsive Viewport Switcher + Live Preview Dimensions Badge -->
+    <div class="hidden md:flex items-center gap-2.5">
+      <div class="flex items-center gap-1 bg-[#0d1117] border border-[#30363d] rounded-lg p-0.5">
+        <button type="button" data-viewport="desktop" class="viewport-btn p-1.5 rounded-md bg-[#21262d] text-cyan-400 shadow-sm transition-all cursor-pointer" title="დესკტოპი (100%)">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+            <line x1="8" y1="21" x2="16" y2="21"></line>
+            <line x1="12" y1="17" x2="12" y2="21"></line>
+          </svg>
+        </button>
+        <button type="button" data-viewport="tablet" class="viewport-btn p-1.5 rounded-md text-slate-400 hover:text-slate-100 transition-all cursor-pointer" title="პლანშეტი (768px)">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="2" width="16" height="20" rx="2" ry="2"></rect>
+            <line x1="12" y1="18" x2="12.01" y2="18"></line>
+          </svg>
+        </button>
+        <button type="button" data-viewport="mobile" class="viewport-btn p-1.5 rounded-md text-slate-400 hover:text-slate-100 transition-all cursor-pointer" title="მობილური (375px)">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
+            <line x1="12" y1="18" x2="12.01" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Live Preview Dimensions Badge -->
+      <div id="dimensionsBadge" class="px-2 py-1 rounded-md bg-[#0d1117] border border-[#30363d] text-[11px] font-mono text-slate-400 tabular-nums">
+        0 × 0
+      </div>
+    </div>
+
+    <!-- Right: ONLY Two Action Buttons (Open in New Tab & Collapse Code) -->
+    <div class="flex items-center gap-2 shrink-0">
+      <button id="openNewTabBtn" type="button" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#30363d] bg-[#21262d] hover:bg-[#30363d] text-slate-200 hover:text-white text-xs font-medium transition-colors cursor-pointer" title="ახალ ტაბში გახსნა">
+        <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+          <polyline points="15 3 21 3 21 9"></polyline>
+          <line x1="10" y1="14" x2="21" y2="3"></line>
+        </svg>
+        <span class="hidden sm:inline">ახალ ტაბში გახსნა</span>
+      </button>
+
+      <button id="collapseCodeBtn" type="button" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-[#0d1117] text-xs font-semibold transition-colors cursor-pointer shadow-sm shadow-cyan-500/20" title="კოდის ჩახურვა (Ctrl + B)">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+          <line x1="9" y1="3" x2="9" y2="21"></line>
+          <polyline points="14 9 11 12 14 15"></polyline>
+        </svg>
+        <span>კოდის ჩახურვა</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- =========================================================
+       MAIN WORKSPACE (Split View: 50% Editor / 50% Preview)
+  ========================================================== -->
+  <main id="workspace" class="flex-1 flex flex-col sm:flex-row w-full overflow-hidden relative">
+
+    <!-- LEFT PANE: CODE EDITOR -->
+    <section id="editorPane" class="flex flex-col bg-[#0d1117] border-b sm:border-b-0 border-[#30363d] overflow-hidden shrink-0 h-1/2 sm:h-full w-full sm:w-1/2">
+      
+      <!-- Compact Editor Sub-Header (index.html tab + live render badge) -->
+      <div class="ui-noselect h-9 min-h-[36px] bg-[#161b22] border-b border-[#30363d] px-2 flex items-center justify-between shrink-0">
+        <div class="flex items-center h-full">
+          <div class="h-full px-3 flex items-center gap-2 bg-[#0d1117] border-t-2 border-t-cyan-400 border-r border-r-[#30363d] text-xs font-mono text-slate-200">
+            <svg class="w-3.5 h-3.5 text-orange-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="16 18 22 12 16 6"></polyline>
+              <polyline points="8 6 2 12 8 18"></polyline>
+            </svg>
+            <span>index.html</span>
+          </div>
+        </div>
+
+        <!-- Subtle Live Updating Indicator -->
+        <div class="flex items-center gap-1.5 px-2 text-[11px] text-slate-400">
+          <svg id="renderSpinner" class="hidden w-3 h-3 text-cyan-400 spin-anim" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <path d="M21 12a9 9 0 1 1-6.219-8.56" stroke-linecap="round"></path>
+          </svg>
+          <span id="liveDotHeader" class="w-2 h-2 rounded-full bg-emerald-400 live-dot"></span>
+          <span id="liveLabelHeader" class="text-emerald-400 font-medium">ლაივ</span>
+        </div>
+      </div>
+
+      <!-- Synchronized Line Numbers + Textarea -->
+      <div class="flex-1 flex w-full h-full overflow-hidden bg-[#0d1117]">
+        <div id="lineNumbers" class="ui-noselect code-font bg-[#0d1117] text-[#484f58] border-r border-[#21262d] py-3.5 px-3 min-w-[48px] shrink-0">1</div>
+        <textarea
+          id="codeInput"
+          class="selectable-text code-font flex-1 w-full h-full bg-[#0d1117] text-[#e6edf3] py-3.5 px-4 border-0"
+          placeholder="ჩასვით ან დაწერეთ სრული HTML კოდი აქ..."
+          spellcheck="false"
+          autocapitalize="off"
+          autocomplete="off"
+          autocorrect="off"
+        ></textarea>
+      </div>
+    </section>
+
+    <!-- DRAGGABLE VERTICAL RESIZER (Double-click resets to 50/50) -->
+    <div id="resizer" class="ui-noselect hidden sm:block resizer-handle" title="ზომის შეცვლა (ორმაგი კლიკი: 50/50)"></div>
+
+    <!-- RIGHT PANE: LIVE PREVIEW + COLLAPSIBLE CONSOLE -->
+    <section id="previewPane" class="flex-1 flex flex-col h-1/2 sm:h-full w-full bg-[#0d1117] overflow-hidden relative min-w-0">
+      
+      <!-- Preview Iframe Container -->
+      <div id="previewWrapper" class="flex-1 w-full relative flex items-center justify-center overflow-auto bg-white">
+        <!-- Pointer shield during splitter drag -->
+        <div id="iframeDragOverlay" class="hidden absolute inset-0 z-30 bg-transparent cursor-col-resize"></div>
+
+        <!-- Sleek Empty State (Visible when editor is empty) -->
+        <div id="emptyState" class="ui-noselect absolute inset-0 z-10 flex flex-col items-center justify-center gap-3.5 bg-[#0d1117] text-slate-400 px-6 text-center pointer-events-none">
+          <div class="w-14 h-14 rounded-2xl bg-[#161b22] border border-[#30363d] shadow-lg flex items-center justify-center text-cyan-400">
+            <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+              <line x1="3" y1="9" x2="21" y2="9"></line>
+              <circle cx="6.5" cy="6.5" r="0.7" fill="currentColor"></circle>
+              <circle cx="9.5" cy="6.5" r="0.7" fill="currentColor"></circle>
+              <circle cx="12.5" cy="6.5" r="0.7" fill="currentColor"></circle>
+            </svg>
+          </div>
+          <div class="space-y-1">
+            <p class="text-sm font-semibold text-slate-200">ლაივ პრევიუ მზადაა</p>
+            <p class="text-xs text-slate-500">ჩასვით ან დაწერეთ HTML კოდი მარცხენა პანელში — შედეგი ავტომატურად გამოჩნდება</p>
+          </div>
+        </div>
+
+        <!-- Live Preview Iframe -->
+        <iframe
+          id="previewIframe"
+          title="HTML Live Preview"
+          class="w-full h-full border-0 bg-white transition-all duration-200"
+          sandbox="allow-scripts allow-forms allow-modals allow-popups allow-same-origin"
+        ></iframe>
+      </div>
+
+      <!-- COLLAPSIBLE CONSOLE DRAWER -->
+      <div id="consoleDrawer" class="flex flex-col bg-[#161b22] border-t border-[#30363d] shrink-0 transition-all duration-200">
+        <!-- Console Header Bar -->
+        <div id="consoleHeader" class="ui-noselect h-8 min-h-[32px] px-3 flex items-center justify-between cursor-pointer hover:bg-[#1c2128] transition-colors">
+          <div class="flex items-center gap-2.5">
+            <svg id="consoleChevron" class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="18 15 12 9 6 15"></polyline>
+            </svg>
+            <span class="text-xs font-medium text-slate-300">კონსოლი</span>
+
+            <!-- Severity Count Badges -->
+            <div class="flex items-center gap-1.5 text-[11px] font-mono">
+              <span id="logCountBadge" class="hidden px-1.5 py-0.2 rounded bg-slate-700/70 text-slate-200">0</span>
+              <span id="warnCountBadge" class="hidden px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">0</span>
+              <span id="errorCountBadge" class="hidden px-1.5 py-0.2 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30">0</span>
+            </div>
+          </div>
+
+          <!-- Clear Console Logs Only Button -->
+          <button id="clearConsoleBtn" type="button" class="px-2 py-0.5 rounded text-[11px] text-slate-400 hover:text-slate-100 hover:bg-[#30363d] transition-colors cursor-pointer" title="კონსოლის გასუფთავება">
+            გასუფთავება
+          </button>
+        </div>
+
+        <!-- Console Output List (Collapsed by Default) -->
+        <div id="consoleBody" class="hidden h-40 overflow-y-auto bg-[#0d1117] border-t border-[#21262d] p-2 font-mono text-xs space-y-1">
+          <div id="consoleEmptyMsg" class="ui-noselect text-slate-500 text-[11px] px-2 py-1">კონსოლი ცარიელია</div>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- =========================================================
+       INFORMATIVE BOTTOM STATUS BAR (Hidden in Collapsed Mode)
+  ========================================================== -->
+  <footer id="statusBar" class="ui-noselect h-7 min-h-[28px] w-full bg-[#161b22] border-t border-[#30363d] px-3 flex items-center justify-between gap-3 text-[11px] text-slate-400 shrink-0 z-30">
+    
+    <!-- Left: Auto-run live status & last render time -->
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="flex items-center gap-1.5 shrink-0">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 live-dot"></span>
+        <span class="text-slate-300 font-medium">ავტო-განახლება აქტიურია</span>
+      </div>
+      <span class="text-[#30363d] hidden sm:inline">|</span>
+      <span id="lastRenderTime" class="hidden sm:inline font-mono text-slate-400 truncate">მზადაა</span>
+    </div>
+
+    <!-- Center/Right: Cursor pos, Metrics, Encoding, Shortcut -->
+    <div class="flex items-center gap-3 shrink-0 font-mono">
+      <span id="cursorPos" class="text-slate-300">ხაზი 1, სვეტი 1</span>
+      <span class="text-[#30363d] hidden md:inline">|</span>
+      <span id="docMetrics" class="hidden md:inline text-slate-400">1 სტრიქონი · 0 სიმბოლო · 0 B</span>
+      <span class="text-[#30363d] hidden lg:inline">|</span>
+      <span class="hidden lg:inline text-slate-400">UTF-8 · HTML5</span>
+      <span class="text-[#30363d] hidden xl:inline">|</span>
+      <span class="hidden xl:inline text-slate-500 font-sans">Ctrl + B — კოდის ჩახურვა</span>
+    </div>
+  </footer>
+
+  <!-- =========================================================
+       FLOATING PILL (Visible ONLY when Code is Collapsed / Full-Screen)
+  ========================================================== -->
+  <div id="floatingPill" class="ui-noselect hidden fixed bottom-5 right-5 z-50 flex items-center gap-1.5 p-1.5 rounded-full bg-[#161b22]/90 backdrop-blur-md border border-[#30363d] shadow-2xl">
+    <button id="floatingOpenCodeBtn" type="button" class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-cyan-500 hover:bg-cyan-400 text-[#0d1117] text-xs font-semibold transition-colors cursor-pointer" title="კოდის გახსნა (Esc ან Ctrl + B)">
+      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="16 18 22 12 16 6"></polyline>
+        <polyline points="8 6 2 12 8 18"></polyline>
+      </svg>
+      <span>კოდის გახსნა</span>
+    </button>
+
+    <button id="floatingNewTabBtn" type="button" class="p-2 rounded-full bg-[#21262d] hover:bg-[#30363d] text-slate-200 hover:text-cyan-400 transition-colors cursor-pointer" title="ახალ ტაბში გახსნა">
+      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+        <polyline points="15 3 21 3 21 9"></polyline>
+        <line x1="10" y1="14" x2="21" y2="3"></line>
+      </svg>
+    </button>
+  </div>
+
+  <!-- =========================================================
+       SUBTLE TOAST CONTAINER
+  ========================================================== -->
+  <div id="toastContainer" class="ui-noselect fixed bottom-10 left-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- =========================================================
+       APPLICATION LOGIC
+  ========================================================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_CODE_KEY = 'html_live_studio_ide_code_v3';
+      const STORAGE_WIDTH_KEY = 'html_live_studio_ide_width_v3';
+
+      // DOM References
+      const topHeader = document.getElementById('topHeader');
+      const statusBar = document.getElementById('statusBar');
+      const editorPane = document.getElementById('editorPane');
+      const lineNumbers = document.getElementById('lineNumbers');
+      const codeInput = document.getElementById('codeInput');
+      const resizer = document.getElementById('resizer');
+      const previewPane = document.getElementById('previewPane');
+      const previewWrapper = document.getElementById('previewWrapper');
+      const previewIframe = document.getElementById('previewIframe');
+      const iframeDragOverlay = document.getElementById('iframeDragOverlay');
+      const emptyState = document.getElementById('emptyState');
+
+      const renderSpinner = document.getElementById('renderSpinner');
+      const liveDotHeader = document.getElementById('liveDotHeader');
+      const liveLabelHeader = document.getElementById('liveLabelHeader');
+      const dimensionsBadge = document.getElementById('dimensionsBadge');
+
+      const collapseCodeBtn = document.getElementById('collapseCodeBtn');
+      const openNewTabBtn = document.getElementById('openNewTabBtn');
+      const floatingPill = document.getElementById('floatingPill');
+      const floatingOpenCodeBtn = document.getElementById('floatingOpenCodeBtn');
+      const floatingNewTabBtn = document.getElementById('floatingNewTabBtn');
+      const viewportBtns = document.querySelectorAll('.viewport-btn');
+
+      // Console Elements
+      const consoleDrawer = document.getElementById('consoleDrawer');
+      const consoleHeader = document.getElementById('consoleHeader');
+      const consoleChevron = document.getElementById('consoleChevron');
+      const consoleBody = document.getElementById('consoleBody');
+      const consoleEmptyMsg = document.getElementById('consoleEmptyMsg');
+      const clearConsoleBtn = document.getElementById('clearConsoleBtn');
+      const logCountBadge = document.getElementById('logCountBadge');
+      const warnCountBadge = document.getElementById('warnCountBadge');
+      const errorCountBadge = document.getElementById('errorCountBadge');
+
+      // Status Bar Elements
+      const lastRenderTime = document.getElementById('lastRenderTime');
+      const cursorPos = document.getElementById('cursorPos');
+      const docMetrics = document.getElementById('docMetrics');
+      const toastContainer = document.getElementById('toastContainer');
+
+      // State
+      let isCollapsed = false;
+      let isConsoleOpen = false;
+      let savedWidth = localStorage.getItem(STORAGE_WIDTH_KEY) || '50%';
+      let debounceTimer = null;
+      let consoleCounts = { log: 0, warn: 0, error: 0 };
+
+      // =========================================================
+      // TOAST HELPER
+      // =========================================================
+      function showToast(message) {
+        const toast = document.createElement('div');
+        toast.className = 'toast-in px-3.5 py-2 rounded-lg bg-[#1c2128] border border-[#30363d] text-slate-100 text-xs font-medium shadow-xl';
+        toast.textContent = message;
+        toastContainer.appendChild(toast);
+
+        setTimeout(() => {
+          toast.classList.remove('toast-in');
+          toast.classList.add('toast-out');
+          setTimeout(() => toast.remove(), 200);
+        }, 2000);
+      }
+
+      // =========================================================
+      // FORMATTERS (Bytes & Time)
+      // =========================================================
+      function formatBytes(bytes) {
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+        return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+      }
+
+      function getTimeString() {
+        const now = new Date();
+        return now.toTimeString().split(' ')[0];
+      }
+
+      // =========================================================
+      // LINE NUMBERS, CURSOR POSITION & DOCUMENT METRICS
+      // =========================================================
+      function updateLineNumbers() {
+        const lines = codeInput.value.split('\n').length;
+        let out = '';
+        for (let i = 1; i <= lines; i++) {
+          out += i + (i < lines ? '\n' : '');
+        }
+        lineNumbers.textContent = out;
+      }
+
+      function updateCursorPosition() {
+        const pos = codeInput.selectionStart || 0;
+        const textBefore = codeInput.value.substring(0, pos);
+        const lines = textBefore.split('\n');
+        const lineNum = lines.length;
+        const colNum = lines[lines.length - 1].length + 1;
+        cursorPos.textContent = `ხაზი ${lineNum}, სვეტი ${colNum}`;
+      }
+
+      function updateDocumentMetrics() {
+        const val = codeInput.value;
+        const lines = val.split('\n').length;
+        const chars = val.length;
+        const bytes = new Blob([val]).size;
+        docMetrics.textContent = `${lines} სტრიქონი · ${chars} სიმბოლო · ${formatBytes(bytes)}`;
+      }
+
+      codeInput.addEventListener('scroll', () => {
+        lineNumbers.scrollTop = codeInput.scrollTop;
+      });
+
+      ['click', 'keyup', 'select'].forEach((evt) => {
+        codeInput.addEventListener(evt, updateCursorPosition);
+      });
+
+      // Tab (2 spaces) & Shift+Tab (outdent)
+      codeInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Tab') {
+          e.preventDefault();
+          const start = codeInput.selectionStart;
+          const end = codeInput.selectionEnd;
+          const val = codeInput.value;
+
+          if (e.shiftKey) {
+            // Outdent current line
+            const lineStart = val.lastIndexOf('\n', start - 1) + 1;
+            const linePrefix = val.substring(lineStart, lineStart + 2);
+            if (linePrefix === '  ') {
+              codeInput.value = val.substring(0, lineStart) + val.substring(lineStart + 2);
+              codeInput.selectionStart = Math.max(lineStart, start - 2);
+              codeInput.selectionEnd = Math.max(lineStart, end - 2);
+              handleCodeChange(false);
+            } else if (val.charAt(lineStart) === ' ' || val.charAt(lineStart) === '\t') {
+              codeInput.value = val.substring(0, lineStart) + val.substring(lineStart + 1);
+              codeInput.selectionStart = Math.max(lineStart, start - 1);
+              codeInput.selectionEnd = Math.max(lineStart, end - 1);
+              handleCodeChange(false);
+            }
+          } else {
+            // Insert 2 spaces
+            codeInput.value = val.substring(0, start) + '  ' + val.substring(end);
+            codeInput.selectionStart = codeInput.selectionEnd = start + 2;
+            handleCodeChange(false);
+          }
+          updateCursorPosition();
+        }
+      });
+
+      // =========================================================
+      // CONSOLE INTERCEPTOR & UI
+      // =========================================================
+      const CONSOLE_BRIDGE_SCRIPT = `
+<script>
+(function() {
+  function serialize(arg) {
+    if (arg === undefined) return 'undefined';
+    if (arg === null) return 'null';
+    if (typeof arg === 'string') return arg;
+    if (arg instanceof Error) return arg.name + ': ' + arg.message;
+    try { return JSON.stringify(arg, null, 2); } catch (e) { return String(arg); }
+  }
+  function send(level, args) {
+    try {
+      window.parent.postMessage({
+        source: 'html-live-studio-console',
+        level: level,
+        message: Array.prototype.slice.call(args).map(serialize).join(' ')
+      }, '*');
+    } catch (e) {}
+  }
+  ['log', 'info', 'warn', 'error'].forEach(function(lvl) {
+    var orig = console[lvl];
+    console[lvl] = function() {
+      send(lvl, arguments);
+      if (orig) orig.apply(console, arguments);
+    };
+  });
+  window.addEventListener('error', function(e) {
+    send('error', [e.message + (e.lineno ? ' (ხაზი ' + e.lineno + ')' : '')]);
+  });
+  window.addEventListener('unhandledrejection', function(e) {
+    send('error', ['Unhandled Promise Rejection: ' + serialize(e.reason)]);
+  });
+})();
+<\/script>`;
+
+      function injectConsoleBridge(html) {
+        if (/<head[^>]*>/i.test(html)) {
+          return html.replace(/<head[^>]*>/i, (match) => match + CONSOLE_BRIDGE_SCRIPT);
+        }
+        return CONSOLE_BRIDGE_SCRIPT + html;
+      }
+
+      function updateConsoleBadges() {
+        logCountBadge.textContent = consoleCounts.log;
+        logCountBadge.classList.toggle('hidden', consoleCounts.log === 0);
+
+        warnCountBadge.textContent = consoleCounts.warn;
+        warnCountBadge.classList.toggle('hidden', consoleCounts.warn === 0);
+
+        errorCountBadge.textContent = consoleCounts.error;
+        errorCountBadge.classList.toggle('hidden', consoleCounts.error === 0);
+      }
+
+      function clearConsoleLogs() {
+        consoleCounts = { log: 0, warn: 0, error: 0 };
+        updateConsoleBadges();
+        consoleBody.innerHTML = '';
+        consoleBody.appendChild(consoleEmptyMsg);
+        consoleEmptyMsg.classList.remove('hidden');
+      }
+
+      function appendConsoleEntry(level, message) {
+        consoleEmptyMsg.classList.add('hidden');
+
+        if (level === 'warn') consoleCounts.warn++;
+        else if (level === 'error') consoleCounts.error++;
+        else consoleCounts.log++;
+        updateConsoleBadges();
+
+        const row = document.createElement('div');
+        let rowStyle = 'border-l-2 border-slate-600 bg-[#161b22]/70 text-slate-200';
+        let badgeStyle = 'bg-slate-700 text-slate-300';
+        let badgeLabel = level.toUpperCase();
+
+        if (level === 'warn') {
+          rowStyle = 'border-l-2 border-amber-400 bg-amber-500/10 text-amber-200';
+          badgeStyle = 'bg-amber-500/20 text-amber-300';
+        } else if (level === 'error') {
+          rowStyle = 'border-l-2 border-rose-500 bg-rose-500/10 text-rose-200';
+          badgeStyle = 'bg-rose-500/20 text-rose-300';
+        } else if (level === 'info') {
+          rowStyle = 'border-l-2 border-cyan-400 bg-cyan-500/10 text-cyan-100';
+          badgeStyle = 'bg-cyan-500/20 text-cyan-300';
+        }
+
+        row.className = `flex items-start gap-2 px-2 py-1.5 rounded-r ${rowStyle}`;
+        row.innerHTML = `
+          <span class="ui-noselect text-[10px] text-slate-500 shrink-0 mt-0.5">${getTimeString()}</span>
+          <span class="ui-noselect px-1.5 py-0.2 rounded text-[10px] font-semibold shrink-0 mt-0.5 ${badgeStyle}">${badgeLabel}</span>
+          <pre class="selectable-text whitespace-pre-wrap break-all m-0 flex-1 leading-relaxed"></pre>
+        `;
+        row.querySelector('pre').textContent = message;
+        consoleBody.appendChild(row);
+        consoleBody.scrollTop = consoleBody.scrollHeight;
+      }
+
+      window.addEventListener('message', (e) => {
+        if (e.data && e.data.source === 'html-live-studio-console') {
+          appendConsoleEntry(e.data.level, e.data.message);
+        }
+      });
+
+      consoleHeader.addEventListener('click', (e) => {
+        if (e.target.closest('#clearConsoleBtn')) return;
+        isConsoleOpen = !isConsoleOpen;
+        consoleBody.classList.toggle('hidden', !isConsoleOpen);
+        consoleChevron.style.transform = isConsoleOpen ? 'rotate(180deg)' : 'rotate(0deg)';
+        updatePreviewDimensions();
+      });
+
+      clearConsoleBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        clearConsoleLogs();
+      });
+
+      // =========================================================
+      // LIVE PREVIEW RENDERING (ALWAYS-ON AUTO-RUN)
+      // =========================================================
+      function setUpdatingState(updating) {
+        if (updating) {
+          renderSpinner.classList.remove('hidden');
+          liveDotHeader.classList.add('hidden');
+          liveLabelHeader.textContent = 'განახლება...';
+          liveLabelHeader.classList.remove('text-emerald-400');
+          liveLabelHeader.classList.add('text-cyan-400');
+        } else {
+          renderSpinner.classList.add('hidden');
+          liveDotHeader.classList.remove('hidden');
+          liveLabelHeader.textContent = 'ლაივ';
+          liveLabelHeader.classList.add('text-emerald-400');
+          liveLabelHeader.classList.remove('text-cyan-400');
+        }
+      }
+
+      function renderPreview() {
+        const html = codeInput.value;
+        clearConsoleLogs();
+
+        if (!html.trim()) {
+          emptyState.classList.remove('hidden');
+          previewIframe.srcdoc = '';
+          lastRenderTime.textContent = 'მზადაა';
+        } else {
+          emptyState.classList.add('hidden');
+          previewIframe.srcdoc = injectConsoleBridge(html);
+          lastRenderTime.textContent = `განახლდა ${getTimeString()}`;
+        }
+        setUpdatingState(false);
+      }
+
+      function persistCode(val) {
+        try {
+          if (val === '') {
+            localStorage.removeItem(STORAGE_CODE_KEY);
+          } else {
+            localStorage.setItem(STORAGE_CODE_KEY, val);
+          }
+        } catch (e) {}
+      }
+
+      function handleCodeChange(immediate) {
+        updateLineNumbers();
+        updateDocumentMetrics();
+        persistCode(codeInput.value);
+        clearTimeout(debounceTimer);
+
+        if (immediate) {
+          setUpdatingState(true);
+          renderPreview();
+        } else {
+          setUpdatingState(true);
+          debounceTimer = setTimeout(renderPreview, 200);
+        }
+      }
+
+      codeInput.addEventListener('input', () => {
+        handleCodeChange(false);
+        updateCursorPosition();
+      });
+
+      codeInput.addEventListener('paste', () => {
+        setTimeout(() => {
+          handleCodeChange(true);
+          updateCursorPosition();
+        }, 0);
+      });
+
+      // =========================================================
+      // UNIFIED COLLAPSE CODE / FULL-SCREEN PREVIEW MODE
+      // =========================================================
+      function setCollapsed(collapsed) {
+        isCollapsed = collapsed;
+        if (collapsed) {
+          topHeader.classList.add('hidden');
+          statusBar.classList.add('hidden');
+          editorPane.classList.add('hidden');
+          resizer.classList.add('!hidden');
+          consoleDrawer.classList.add('hidden');
+          previewPane.classList.remove('h-1/2');
+          previewPane.classList.add('h-full');
+          floatingPill.classList.remove('hidden');
+          setViewport('desktop');
+        } else {
+          topHeader.classList.remove('hidden');
+          statusBar.classList.remove('hidden');
+          editorPane.classList.remove('hidden');
+          resizer.classList.remove('!hidden');
+          consoleDrawer.classList.remove('hidden');
+          previewPane.classList.add('h-1/2');
+          floatingPill.classList.add('hidden');
+          applyResponsivePaneWidth();
+        }
+        setTimeout(updatePreviewDimensions, 50);
+      }
+
+      collapseCodeBtn.addEventListener('click', () => setCollapsed(true));
+      floatingOpenCodeBtn.addEventListener('click', () => setCollapsed(false));
+
+      // =========================================================
+      // VIEWPORT SWITCHER & LIVE DIMENSIONS BADGE
+      // =========================================================
+      function updatePreviewDimensions() {
+        const rect = previewIframe.getBoundingClientRect();
+        dimensionsBadge.textContent = `${Math.round(rect.width)} × ${Math.round(rect.height)}`;
+      }
+
+      function setViewport(mode) {
+        viewportBtns.forEach((btn) => {
+          const active = btn.dataset.viewport === mode;
+          if (active) {
+            btn.classList.add('bg-[#21262d]', 'text-cyan-400', 'shadow-sm');
+            btn.classList.remove('text-slate-400');
+          } else {
+            btn.classList.remove('bg-[#21262d]', 'text-cyan-400', 'shadow-sm');
+            btn.classList.add('text-slate-400');
+          }
+        });
+
+        if (mode === 'desktop') {
+          previewWrapper.classList.remove('preview-grid-bg', 'p-4');
+          previewWrapper.classList.add('bg-white');
+          previewIframe.style.width = '100%';
+          previewIframe.style.height = '100%';
+          previewIframe.classList.remove('rounded-xl', 'shadow-2xl', 'border', 'border-[#30363d]');
+        } else if (mode === 'tablet') {
+          previewWrapper.classList.add('preview-grid-bg', 'p-4');
+          previewWrapper.classList.remove('bg-white');
+          previewIframe.style.width = '768px';
+          previewIframe.style.height = '100%';
+          previewIframe.classList.add('rounded-xl', 'shadow-2xl', 'border', 'border-[#30363d]');
+        } else if (mode === 'mobile') {
+          previewWrapper.classList.add('preview-grid-bg', 'p-4');
+          previewWrapper.classList.remove('bg-white');
+          previewIframe.style.width = '375px';
+          previewIframe.style.height = '100%';
+          previewIframe.classList.add('rounded-xl', 'shadow-2xl', 'border', 'border-[#30363d]');
+        }
+        setTimeout(updatePreviewDimensions, 220);
+      }
+
+      viewportBtns.forEach((btn) => {
+        btn.addEventListener('click', () => setViewport(btn.dataset.viewport));
+      });
+
+      // Observe preview iframe size changes
+      if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(updatePreviewDimensions);
+        ro.observe(previewIframe);
+      }
+
+      // =========================================================
+      // OPEN IN NEW TAB
+      // =========================================================
+      function openInNewTab() {
+        const html = codeInput.value;
+        if (!html.trim()) {
+          showToast('კოდი ცარიელია');
+          return;
+        }
+        const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        window.open(url, '_blank');
+      }
+
+      openNewTabBtn.addEventListener('click', openInNewTab);
+      floatingNewTabBtn.addEventListener('click', openInNewTab);
+
+      // =========================================================
+      // DRAGGABLE VERTICAL RESIZER (Double-click resets 50/50)
+      // =========================================================
+      let isResizing = false;
+
+      function applyResponsivePaneWidth() {
+        if (window.innerWidth >= 640) {
+          editorPane.style.width = savedWidth;
+        } else {
+          editorPane.style.width = '100%';
+        }
+      }
+
+      resizer.addEventListener('mousedown', (e) => {
+        if (window.innerWidth < 640) return;
+        e.preventDefault();
+        isResizing = true;
+        resizer.classList.add('active');
+        iframeDragOverlay.classList.remove('hidden');
+        document.body.style.cursor = 'col-resize';
+      });
+
+      resizer.addEventListener('dblclick', () => {
+        if (window.innerWidth < 640) return;
+        savedWidth = '50%';
+        editorPane.style.width = savedWidth;
+        try { localStorage.setItem(STORAGE_WIDTH_KEY, savedWidth); } catch (e) {}
+        updatePreviewDimensions();
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!isResizing) return;
+        const total = window.innerWidth;
+        const clamped = Math.max(240, Math.min(total - 240, e.clientX));
+        savedWidth = ((clamped / total) * 100).toFixed(2) + '%';
+        editorPane.style.width = savedWidth;
+        updatePreviewDimensions();
+      });
+
+      window.addEventListener('mouseup', () => {
+        if (!isResizing) return;
+        isResizing = false;
+        resizer.classList.remove('active');
+        iframeDragOverlay.classList.add('hidden');
+        document.body.style.cursor = '';
+        try { localStorage.setItem(STORAGE_WIDTH_KEY, savedWidth); } catch (e) {}
+      });
+
+      window.addEventListener('resize', () => {
+        applyResponsivePaneWidth();
+        updatePreviewDimensions();
+      });
+
+      // =========================================================
+      // KEYBOARD SHORTCUTS (Ctrl+B, Escape)
+      // =========================================================
+      window.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+          e.preventDefault();
+          setCollapsed(!isCollapsed);
+        } else if (e.key === 'Escape' && isCollapsed) {
+          e.preventDefault();
+          setCollapsed(false);
+        }
+      });
+
+      // =========================================================
+      // INITIALIZATION (Empty by Default unless user saved code)
+      // =========================================================
+      function init() {
+        applyResponsivePaneWidth();
+        try {
+          const savedCode = localStorage.getItem(STORAGE_CODE_KEY);
+          codeInput.value = savedCode ? savedCode : '';
+        } catch (e) {
+          codeInput.value = '';
+        }
+        updateLineNumbers();
+        updateCursorPosition();
+        updateDocumentMetrics();
+        renderPreview();
+        setTimeout(updatePreviewDimensions, 50);
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>
